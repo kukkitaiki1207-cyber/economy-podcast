@@ -36,7 +36,8 @@ def fetch_markets() -> str:
             if unit == "%":
                 lines.append(f"- {name}: {last:.3f}% （前日比 {diff:+.3f}ポイント） [{date}]")
             else:
-                digits = 4 if ticker == "EURUSD=X" else 2
+                # 読み上げやすいよう、株価指数やビットコインは整数に丸める
+                digits = {"EURUSD=X": 4, "JPY=X": 2, "CL=F": 1, "GC=F": 0}.get(ticker, 0)
                 lines.append(f"- {name}: {last:,.{digits}f}{unit} （前日比 {diff:+,.{digits}f}、{pct:+.2f}%） [{date}]")
         except Exception as e:  # noqa: BLE001
             print(f"[market] skip {name}: {e}")
