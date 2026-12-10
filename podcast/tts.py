@@ -20,11 +20,24 @@ def wait_for_engine(timeout_sec: int = 300) -> None:
             r = requests.get(f"{config.VOICEVOX_URL}/version", timeout=5)
             if r.ok:
                 print(f"[tts] VOICEVOX engine {r.text}")
+                _check_speakers()
                 return
         except requests.RequestException:
             pass
         time.sleep(3)
     raise RuntimeError("VOICEVOX エンジンに接続できません")
+
+
+def _check_speakers() -> None:
+    """設定した話者IDが、意図したキャラクターの声かを確かめる（違えば止めて、正しいIDを表示する）。"""
+    speakers = requests.get(f"{config.VOICEVOX_URL}/speakers", timeout=30).json()
+    by_id = {s["id"]: (sp["name"], s["name"]) for sp in speakers for s in sp["styles"]}
+    for role in (config.HOST, config.GUEST):
+        name, style = by_id.get(role["speaker_id"], ("?", "?"))
+        print(f"[tts] {role['label']}: id={role['speaker_id']} -> {name}（{style}）")
+        if name != role["name"]:
+            ids = [f"{i}:{s}" for i, (n, s) in by_id.items() if n == role["name"]]
+            raise RuntimeError(f"話者IDが {role['name']} ではありません。{role['name']} のID: {ids}")
 
 
 def _chunks(text: str, limit: int = 100) -> list[str]:

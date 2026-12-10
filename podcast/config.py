@@ -10,7 +10,7 @@ SHOW_DESCRIPTION = (
     "毎朝6時半、世界のマーケットと経済ニュース、投資に関わる大きな流れを1回でまとめてお届けする、"
     "個人用の自動生成ポッドキャストです。投資助言ではありません。"
     "内容はAIによる要約のため、正確な情報は必ず一次情報をご確認ください。"
-    " 音声: VOICEVOX:四国めたん / VOICEVOX:ずんだもん"
+    " 音声: VOICEVOX:玄野武宏 / VOICEVOX:春日部つむぎ"
 )
 SHOW_AUTHOR = (os.getenv("SHOW_AUTHOR") or "Morning Economy Bot")
 SHOW_LANGUAGE = "ja"
@@ -52,10 +52,11 @@ TARGET_MINUTES = 15
 
 # ---- 出演者（VOICEVOX の話者ID）----
 # 話者IDの一覧: http://localhost:50021/speakers
-HOST = {"label": "A", "name": "四国めたん", "speaker_id": 2,
-        "persona": "落ち着いた司会進行役。丁寧語で、ニュースの要点をわかりやすく紹介する。"}
-GUEST = {"label": "B", "name": "ずんだもん", "speaker_id": 3,
-         "persona": "好奇心旺盛な聞き役。語尾は「〜のだ」「〜なのだ」。素朴な疑問を投げかけ、生活への影響を聞く。"}
+HOST = {"label": "A", "name": "玄野武宏", "speaker_id": 11,
+        "persona": "落ち着いたメインキャスター。丁寧語で、ニュースの要点と背景を簡潔に分かりやすく伝える。"}
+GUEST = {"label": "B", "name": "春日部つむぎ", "speaker_id": 8,
+         "persona": "明るく聡明なアシスタントキャスター。丁寧語で、リスナーが抱きそうな疑問を質問したり、"
+                    "暮らしや資産への影響を補足したりする。キャラクターらしい独特の語尾は使わない。"}
 
 # ---- 音声合成 ----
 VOICEVOX_URL = (os.getenv("VOICEVOX_URL") or "http://localhost:50021")
