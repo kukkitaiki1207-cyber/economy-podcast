@@ -1,0 +1,68 @@
+"""番組の設定。ここを書き換えればニュース源・声・番組名などを変更できます。"""
+import os
+from zoneinfo import ZoneInfo
+
+JST = ZoneInfo("Asia/Tokyo")
+
+# ---- 番組情報 ----
+SHOW_TITLE = (os.getenv("SHOW_TITLE") or "朝の世界経済ニュース")
+SHOW_DESCRIPTION = (
+    "毎朝6時半、世界のマーケットと経済ニュース、投資に関わる大きな流れを1回でまとめてお届けする、"
+    "個人用の自動生成ポッドキャストです。投資助言ではありません。"
+    "内容はAIによる要約のため、正確な情報は必ず一次情報をご確認ください。"
+    " 音声: VOICEVOX:四国めたん / VOICEVOX:ずんだもん"
+)
+SHOW_AUTHOR = (os.getenv("SHOW_AUTHOR") or "Morning Economy Bot")
+SHOW_LANGUAGE = "ja"
+
+# ---- ニュース源（RSS）。取得に失敗したものはスキップされます ----
+NEWS_FEEDS = [
+    # ---- 海外（英語。台本では日本語で解説されます）----
+    # CNBC トップニュース / 経済
+    "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114",
+    "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258",
+    # BBC ビジネス
+    "https://feeds.bbci.co.uk/news/business/rss.xml",
+    # Google News（米国版）ビジネス
+    "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en",
+    # Google News（米国版）市場・中央銀行・原油・中国経済など（直近1日）
+    "https://news.google.com/rss/search?q=stocks+OR+%22Federal+Reserve%22+OR+ECB+OR+oil+OR+%22China+economy%22+OR+Treasury+yields+when:1d&hl=en-US&gl=US&ceid=US:en",
+    # ---- 国内・日本語 ----
+    # Google ニュース: ビジネス / 国際
+    "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=ja&gl=JP&ceid=JP:ja",
+    "https://news.google.com/rss/headlines/section/topic/WORLD?hl=ja&gl=JP&ceid=JP:ja",
+    # Google ニュース: 日本の市場関連（直近1日）
+    "https://news.google.com/rss/search?q=%E6%97%A5%E7%B5%8C%E5%B9%B3%E5%9D%87+OR+%E7%82%BA%E6%9B%BF+OR+%E6%97%A5%E9%8A%80+when:1d&hl=ja&gl=JP&ceid=JP:ja",
+    # Yahoo!ニュース 経済トピックス
+    "https://news.yahoo.co.jp/rss/topics/business.xml",
+]
+NEWS_MAX_AGE_HOURS = 30   # これより古い記事は除外
+NEWS_MAX_ITEMS = 80       # 台本生成に渡す最大件数
+NEWS_MAX_PER_FEED = 12    # 1つのフィードから取る最大件数（偏り防止）
+
+# ---- 台本生成（Gemini API 無料枠）----
+# 上から順に試し、使えなければ次のモデルへ。無料で使えるモデルは Google AI Studio の料金ページで確認できます
+GEMINI_MODELS = [m.strip() for m in (
+    os.getenv("GEMINI_MODELS") or "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-2.5-flash"
+).split(",") if m.strip()]
+# Google検索での裏取り。最新の Flash 系は無料枠では検索が使えないため既定は無効
+# （市況の数字は market.py で無料取得したデータを使うので、無効でも数字は正確です）
+USE_WEB_SEARCH = (os.getenv("USE_WEB_SEARCH") or "0") == "1"
+TARGET_MINUTES = 15
+
+# ---- 出演者（VOICEVOX の話者ID）----
+# 話者IDの一覧: http://localhost:50021/speakers
+HOST = {"label": "A", "name": "四国めたん", "speaker_id": 2,
+        "persona": "落ち着いた司会進行役。丁寧語で、ニュースの要点をわかりやすく紹介する。"}
+GUEST = {"label": "B", "name": "ずんだもん", "speaker_id": 3,
+         "persona": "好奇心旺盛な聞き役。語尾は「〜のだ」「〜なのだ」。素朴な疑問を投げかけ、生活への影響を聞く。"}
+
+# ---- 音声合成 ----
+VOICEVOX_URL = (os.getenv("VOICEVOX_URL") or "http://localhost:50021")
+SPEED_SCALE = float((os.getenv("SPEED_SCALE") or "1.15"))
+SAMPLE_RATE = 24000
+PAUSE_BETWEEN_LINES_SEC = 0.35
+MP3_BITRATE_KBPS = 64
+
+# ---- 配信 ----
+KEEP_EPISODES = 30   # フィードに残すエピソード数（古いものはReleaseごと削除）

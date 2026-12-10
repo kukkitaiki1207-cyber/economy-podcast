@@ -1,0 +1,103 @@
+name: Daily economy podcast
+
+on:
+  schedule:
+    # 毎日 05:00 JST（= 20:00 UTC）に生成を開始し、6:30 JST まで待ってから公開する。
+    # GitHub の定時実行は混雑で数十分遅れることがあるため、余裕を持って早めに始めている
+    - cron: "0 20 * * *"
+  workflow_dispatch: {}   # Actions 画面から手動実行もできる
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: podcast
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    services:
+      voicevox:
+        image: voicevox/voicevox_engine:cpu-latest
+        ports:
+          - 50021:50021
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Generate episode
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # 任意: Settings → Secrets and variables → Actions → Variables で上書きできる
+          GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
+          USE_WEB_SEARCH: ${{ vars.USE_WEB_SEARCH }}
+          SPEED_SCALE: ${{ vars.SPEED_SCALE }}
+        run: python -m podcast.generate --out out
+
+      - name: Wait until 06:30 JST
+        if: github.event_name == 'schedule'
+        run: |
+          target=$(TZ=Asia/Tokyo date -d "06:30" +%s)
+          now=$(date +%s)
+          if [ "$now" -lt "$target" ]; then
+            echo "Waiting $(( (target - now) / 60 )) minutes until 06:30 JST"
+            sleep $(( target - now ))
+          fi
+
+      - name: Set publish time
+        run: |
+          jq --arg p "$(TZ=Asia/Tokyo date -Iseconds)" '.published = $p' out/episode.json > out/tmp.json
+          mv out/tmp.json out/episode.json
+
+      - name: Upload MP3 to a GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(jq -r .tag out/episode.json)
+          FILE=$(jq -r .filename out/episode.json)
+          TITLE=$(jq -r .title out/episode.json)
+          { echo "$TITLE"; echo; jq -r .summary out/episode.json; echo; echo '<details><summary>台本</summary>'; echo; echo '```'; cat out/script.txt; echo '```'; echo '</details>'; } > out/notes.md
+          gh release create "$TAG" "out/$FILE" --title "$TITLE" --notes-file out/notes.md --latest=false
+
+      - name: Build feed
+        run: python -m podcast.feed --add out/episode.json --site site
+
+      - name: Delete expired releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          while read -r tag; do
+            [ -n "$tag" ] && gh release delete "$tag" --yes --cleanup-tag || true
+          done < out/expired_tags.txt
+
+      - name: Commit episode list
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/episodes.json
+          git commit -m "Add episode $(jq -r .tag out/episode.json)" || echo "nothing to commit"
+          git push
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
