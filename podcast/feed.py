@@ -22,6 +22,11 @@ def repo_info() -> tuple[str, str]:
     return repo, site.rstrip("/") + "/"
 
 
+def audio_url(ep: dict, site: str) -> str:
+    """MP3 は GitHub Pages から配信する（Release の直リンクは audio/mpeg で返らず、再生できないアプリがあるため）"""
+    return f"{site}audio/{ep['tag']}.mp3"
+
+
 def make_cover(path: str) -> None:
     from PIL import Image, ImageDraw, ImageFont
 
@@ -39,7 +44,7 @@ def make_cover(path: str) -> None:
 def build_rss(episodes: list[dict], repo: str, site: str) -> str:
     items = []
     for ep in episodes:
-        url = f"https://github.com/{repo}/releases/download/{ep['tag']}/{ep['filename']}"
+        url = audio_url(ep, site)
         pub = format_datetime(datetime.fromisoformat(ep["published"]))
         desc = escape(ep.get("summary") or ep["title"])
         items.append(f"""    <item>
@@ -74,7 +79,7 @@ def build_rss(episodes: list[dict], repo: str, site: str) -> str:
 def build_index(episodes: list[dict], repo: str, site: str) -> str:
     rows = "\n".join(
         f'<li><b>{escape(ep["title"])}</b><br><audio controls preload="none" '
-        f'src="https://github.com/{repo}/releases/download/{ep["tag"]}/{ep["filename"]}"></audio></li>'
+        f'src="{audio_url(ep, site)}"></audio></li>'
         for ep in episodes)
     return f"""<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(config.SHOW_TITLE)}</title>

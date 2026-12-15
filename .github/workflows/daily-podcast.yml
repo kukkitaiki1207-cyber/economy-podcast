@@ -5,7 +5,12 @@ on:
     # 毎日 05:00 JST（= 20:00 UTC）に生成を開始し、6:30 JST まで待ってから公開する。
     # GitHub の定時実行は混雑で数十分遅れることがあるため、余裕を持って早めに始めている
     - cron: "0 20 * * *"
-  workflow_dispatch: {}   # Actions 画面から手動実行もできる
+  workflow_dispatch:      # Actions 画面から手動実行もできる
+    inputs:
+      rebuild_only:
+        description: "新しい回は作らず、フィードとサイトだけ作り直す"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -36,6 +41,7 @@ jobs:
       - run: pip install -r requirements.txt
 
       - name: Generate episode
+        if: ${{ !inputs.rebuild_only }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           # 任意: Settings → Secrets and variables → Actions → Variables で上書きできる
@@ -55,11 +61,13 @@ jobs:
           fi
 
       - name: Set publish time
+        if: ${{ !inputs.rebuild_only }}
         run: |
           jq --arg p "$(TZ=Asia/Tokyo date -Iseconds)" '.published = $p' out/episode.json > out/tmp.json
           mv out/tmp.json out/episode.json
 
       - name: Upload MP3 to a GitHub Release
+        if: ${{ !inputs.rebuild_only }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -70,9 +78,28 @@ jobs:
           gh release create "$TAG" "out/$FILE" --title "$TITLE" --notes-file out/notes.md --latest=false
 
       - name: Build feed
-        run: python -m podcast.feed --add out/episode.json --site site
+        run: |
+          if [ -f out/episode.json ]; then
+            python -m podcast.feed --add out/episode.json --site site
+          else
+            python -m podcast.feed --site site
+          fi
+
+      - name: Collect MP3 files for GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p site/audio
+          if [ -f out/episode.json ]; then
+            cp "out/$(jq -r .filename out/episode.json)" "site/audio/$(jq -r .tag out/episode.json).mp3"
+          fi
+          jq -r '.[] | .tag + " " + .filename' data/episodes.json | while read -r tag file; do
+            [ -f "site/audio/$tag.mp3" ] || gh release download "$tag" --pattern "$file" --output "site/audio/$tag.mp3"
+          done
+          ls -la site/audio
 
       - name: Delete expired releases
+        if: ${{ !inputs.rebuild_only }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -81,6 +108,7 @@ jobs:
           done < out/expired_tags.txt
 
       - name: Commit episode list
+        if: ${{ !inputs.rebuild_only }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
