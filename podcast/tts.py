@@ -13,7 +13,7 @@ SPEAKERS = {config.HOST["label"]: config.HOST["speaker_id"],
             config.GUEST["label"]: config.GUEST["speaker_id"]}
 
 
-def wait_for_engine(timeout_sec: int = 300) -> None:
+def wait_for_engine(timeout_sec: int = 600) -> None:
     deadline = time.time() + timeout_sec
     while time.time() < deadline:
         try:

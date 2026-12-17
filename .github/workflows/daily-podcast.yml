@@ -5,7 +5,11 @@ on:
     # 毎日 05:00 JST（= 20:00 UTC）に生成を開始し、6:30 JST まで待ってから公開する。
     # GitHub の定時実行は混雑で数十分遅れることがあるため、余裕を持って早めに始めている
     - cron: "0 20 * * *"
-  workflow_dispatch:      # Actions 画面から手動実行もできる
+    # 予備の実行（6:45 / 8:00 JST）。その日の回がすでにできていれば何もしない。
+    # 1回目が一時的なエラーで失敗しても、ここで作り直す
+    - cron: "45 21 * * *"
+    - cron: "0 23 * * *"
+  workflow_dispatch:     # Actions 画面から手動実行もできる
     inputs:
       rebuild_only:
         description: "新しい回は作らず、フィードとサイトだけ作り直す"
@@ -21,17 +25,65 @@ concurrency:
   group: podcast
   cancel-in-progress: false
 
+env:
+  VOICEVOX_VERSION: "0.26.2"
+
 jobs:
-  build:
+  # 予備の実行で、その日の回がすでに公開済みならスキップする
+  guard:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
-    services:
-      voicevox:
-        image: voicevox/voicevox_engine:cpu-latest
-        ports:
-          - 50021:50021
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
+      - id: check
+        run: |
+          today=$(TZ=Asia/Tokyo date +%Y%m%d)
+          if [ "${{ github.event_name }}" = "schedule" ] && \
+             jq -e --arg t "ep-$today" 'any(.[]; .tag | startswith($t))' data/episodes.json > /dev/null; then
+            echo "Today's episode already exists. Skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: guard
+    if: needs.guard.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      # VOICEVOX エンジンは Docker Hub ではなく GitHub の公式リリースから取得する
+      # （Docker Hub は回数制限 429 で取得に失敗することがあるため）。一度取得したらキャッシュを再利用
+      - name: Restore VOICEVOX engine from cache
+        id: vv-cache
+        if: ${{ !inputs.rebuild_only }}
+        uses: actions/cache@v4
+        with:
+          path: ~/voicevox_engine
+          key: voicevox-engine-linux-cpu-x64-${{ env.VOICEVOX_VERSION }}
+
+      - name: Download VOICEVOX engine
+        if: ${{ !inputs.rebuild_only && steps.vv-cache.outputs.cache-hit != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FILE="voicevox_engine-linux-cpu-x64-${VOICEVOX_VERSION}.7z.001"
+          for i in 1 2 3 4 5; do
+            gh release download "$VOICEVOX_VERSION" --repo VOICEVOX/voicevox_engine \
+              --pattern "$FILE" --dir /tmp --clobber && break
+            echo "download failed (try $i), retrying in 60s"; sleep 60
+          done
+          7z x -y -o"$HOME/voicevox_engine" "/tmp/$FILE" > /dev/null
+          rm -f "/tmp/$FILE"
+
+      - name: Start VOICEVOX engine
+        if: ${{ !inputs.rebuild_only }}
+        run: |
+          RUN=$(find ~/voicevox_engine -maxdepth 3 -type f -name run | head -1)
+          echo "engine: $RUN"
+          chmod +x "$RUN"
+          nohup "$RUN" --host 127.0.0.1 --port 50021 > /tmp/voicevox.log 2>&1 &
 
       - uses: actions/setup-python@v5
         with:
@@ -49,6 +101,10 @@ jobs:
           USE_WEB_SEARCH: ${{ vars.USE_WEB_SEARCH }}
           SPEED_SCALE: ${{ vars.SPEED_SCALE }}
         run: python -m podcast.generate --out out
+
+      - name: Show VOICEVOX log on failure
+        if: failure()
+        run: tail -n 50 /tmp/voicevox.log || true
 
       - name: Wait until 06:30 JST
         if: github.event_name == 'schedule'
