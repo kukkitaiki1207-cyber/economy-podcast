@@ -2,7 +2,7 @@ name: Daily economy podcast
 
 on:
   schedule:
-    # 毎日 05:00 JST（= 20:00 UTC）に生成を開始し、6:30 JST まで待ってから公開する。
+    # 毎日 05:00 JST（= 20:00 UTC）に準備を始め、6:05 JST に生成、6:30 JST に公開する。
     # GitHub の定時実行は混雑で数十分遅れることがあるため、余裕を持って早めに始めている
     - cron: "0 20 * * *"
     # 予備の実行（6:45 / 8:00 JST）。その日の回がすでにできていれば何もしない。
@@ -91,6 +91,18 @@ jobs:
           cache: pip
 
       - run: pip install -r requirements.txt
+
+      # ニューヨーク市場が閉まるのは、日本時間で夏は 5:00、冬は 6:00。
+      # 閉まる前に市況を取ると、取引中の値を「終値」と伝えてしまうため、6:05 まで待ってから作る
+      - name: Wait for the New York close (06:05 JST)
+        if: github.event_name == 'schedule'
+        run: |
+          target=$(TZ=Asia/Tokyo date -d "06:05" +%s)
+          now=$(date +%s)
+          if [ "$now" -lt "$target" ]; then
+            echo "Waiting $(( (target - now) / 60 )) minutes until 06:05 JST"
+            sleep $(( target - now ))
+          fi
 
       - name: Generate episode
         if: ${{ !inputs.rebuild_only }}
