@@ -64,7 +64,7 @@ GUEST = {"label": "B", "name": "春日部つむぎ", "speaker_id": 8, "gemini_vo
 # "gemini" か "voicevox"。gemini で失敗したときは自動で voicevox に切り替わる
 TTS_ENGINE = (os.getenv("TTS_ENGINE") or "gemini")
 GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
-GEMINI_TTS_STYLE = ""           # 話し方の短い指示（空のままが最も自然で安定する）
+GEMINI_TTS_STYLE = "speaking at a brisk pace"   # 話し方の短い指示。空にすると約15%ゆっくりになる
 GEMINI_TTS_MAX_CHARS = 2500     # 1回に合成する文字数（約6分。1回の上限は約10分）
 GEMINI_TTS_TIME_LIMIT_SEC = 20 * 60   # これを超えたら予備の声に切り替え、6:30 の公開に間に合わせる
 

@@ -52,7 +52,7 @@ SYSTEM_PROMPT = f"""あなたは日本語の「世界経済ニュース」ポッ
 - 英字の略語は読み方が分かるようカタカナで書く（例: FRB → エフアールビー、GDP → ジーディーピー）。
 - 数字は「5万9千8百円」「1ドル161円5銭」「0.5%」のように自然に読める形にし、細かすぎる桁は丸める。
   株価指数は「5万9千8百円台」「7千2百ポイント台」のように大づかみに言い、小数点以下や「銭」「セント」は付けない。
-- 台本全体で{config.TARGET_MINUTES * config.CHARS_PER_MINUTE}文字前後（約{config.TARGET_MINUTES}分）。必ずこの長さまで書く。
+- 台本全体で{round(config.TARGET_MINUTES * config.CHARS_PER_MINUTE * 1.1, -2):.0f}文字前後（約{config.TARGET_MINUTES}分）。必ずこの長さまで書く。
   同じ話の繰り返しで伸ばさず、取り上げるニュースを増やすか、背景と影響の解説を厚くして長さを満たす。
 
 # 出力形式（この形式以外は出力しない）
@@ -99,7 +99,7 @@ def generate_script(news_text: str, market_text: str, now: datetime) -> dict:
         for attempt in range(3):
             try:
                 ep = parse_script(_call(client, model, prompt))
-                return _lengthen(client, model, prompt, ep)
+                return _lengthen(client, prompt, ep)
             except errors.APIError as e:
                 last_err = e
                 print(f"[script] {model} failed ({e.code}): {str(e.message)[:200]}")
@@ -117,12 +117,12 @@ def _chars(ep: dict) -> int:
     return sum(len(l["text"]) for l in ep["lines"])
 
 
-def _lengthen(client, model: str, prompt: str, ep: dict) -> dict:
-    """台本が目標より短いとき、書き足した全文を作り直させる。うまくいかなければ手元の台本を使う。"""
-    for _ in range(3):
+def _lengthen(client, prompt: str, ep: dict) -> dict:
+    """台本が目標より短いとき、書き足した全文を作り直させる。混雑していれば別のモデルに頼み、だめなら手元の台本を使う。"""
+    for model in config.GEMINI_MODELS * 2:
         n = _chars(ep)
         print(f"[script] {n} chars (target {TARGET_CHARS})")
-        if n >= TARGET_CHARS * 0.92:
+        if n >= TARGET_CHARS * 0.93:
             break
         draft = "\n".join(f"{l['speaker']}: {l['text']}" for l in ep["lines"])
         try:
@@ -133,10 +133,10 @@ def _lengthen(client, model: str, prompt: str, ep: dict) -> dict:
                 "まだ触れていないニュースを加え、各ニュースの背景・影響・今後の見方を具体的に書き足して、"
                 "台本の全文を最初から最後まで出力してください。省略や、同じ内容の繰り返しはしないでください。")))
         except (errors.APIError, RuntimeError) as e:
-            print(f"[script] lengthen failed: {str(e)[:200]}")
-            time.sleep(20)
+            print(f"[script] lengthen with {model} failed: {str(e)[:120]}")
+            time.sleep(15)
             continue
-        if _chars(longer) > n:
+        if n < _chars(longer) <= TARGET_CHARS * 1.25:
             ep = longer
     return ep
 
