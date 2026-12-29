@@ -19,7 +19,7 @@
 ```
 RSS（CNBC / BBC / Googleニュース 日米 / Yahoo!ニュース）＋ 市況データ（Yahoo Finance）
    └─▶ Gemini API（無料枠）で対話台本を作成
-         └─▶ VOICEVOX（玄野武宏・春日部つむぎ）で音声合成 → MP3
+         └─▶ Gemini の音声合成（無料枠）→ MP3　※使えない日は VOICEVOX に自動で切り替え
                ├─▶ GitHub Release に MP3 を添付
                └─▶ GitHub Pages に feed.xml（RSS）を公開 ─▶ ポッドキャストアプリ
 ```
@@ -68,8 +68,9 @@ Actions タブ → 「Daily economy podcast」→ **Run workflow**。
 | 配信時刻 | `.github/workflows/daily-podcast.yml` の「Wait until 06:30 JST」の時刻と、`cron`（生成開始時刻。UTC表記＝JST − 9時間。公開の1時間半前が目安） |
 | ニュース源 | `NEWS_FEEDS` に RSS の URL を追加・削除 |
 | 番組の長さ | `TARGET_MINUTES` |
-| 声・キャラクター | `HOST` / `GUEST` の `speaker_id` と `persona`（ID一覧は VOICEVOX の `/speakers`） |
-| 話す速さ | `SPEED_SCALE` |
+| 声 | `HOST` / `GUEST` の `gemini_voice`（[声の一覧](https://ai.google.dev/gemini-api/docs/speech-generation#voices)）。予備の声は `speaker_id` |
+| 話し方・役割 | `persona` |
+| 話す速さ | `GEMINI_TTS_STYLE` に短い指示（例: `speaking slightly fast`）。予備の声は `SPEED_SCALE` |
 | 使う AI モデル | Settings → Secrets and variables → Actions → **Variables** に `GEMINI_MODELS`（カンマ区切り、先頭から順に試す）を追加 |
 | 取り上げる市況 | `podcast/market.py` の `MARKETS` |
 
@@ -77,11 +78,11 @@ Actions タブ → 「Daily economy podcast」→ **Run workflow**。
 | 部分 | 無料の理由 |
 |---|---|
 | GitHub Actions / Pages / Releases | Public リポジトリは無料 |
-| Gemini API | 無料枠（1日1回の呼び出しなので上限には届きません）。請求先を設定しない限り課金されません |
+| Gemini API | 無料枠（台本と音声で1日数回の呼び出し）。上限に達した場合もエラーになるだけで、請求先を設定しない限り課金されません |
 | 市況データ | Yahoo Finance の公開データ（yfinance） |
-| 音声合成 | VOICEVOX（無料・クレジット表記で利用可） |
+| 音声合成 | Gemini API の無料枠。予備は VOICEVOX（無料・クレジット表記で利用可） |
 
-無料枠の Gemini では、Google が入力内容を製品改善に使うことがあります。送るのは公開ニュースの見出しだけなので、個人情報は含まれません。
+無料枠の Gemini では、Google が入力内容を製品改善に使うことがあります。送るのは公開ニュースの見出しと、それをもとにした台本だけなので、個人情報は含まれません。
 
 ## 注意
 - 公開は 6:30 すぎ（数分以内）です。ただしアプリが新しい回に気づくタイミングはアプリ側の更新間隔しだいなので、
@@ -90,7 +91,7 @@ Actions タブ → 「Daily economy podcast」→ **Run workflow**。
 - 内容は情報提供であり、投資助言ではありません。
 - 台本は AI がニュースの見出し・要約から作るため、誤りを含む可能性があります（市況の数字は取得したデータを使わせています）。重要な判断は一次情報で確認してください。
 - Google が無料枠の対象モデルを変更することがあります。台本生成が失敗するようになったら、Google AI Studio で無料のモデル名を確認し、`GEMINI_MODELS` を更新してください。
-- 音声は VOICEVOX を使用しています（クレジット表記: VOICEVOX:玄野武宏 / VOICEVOX:春日部つむぎ）。各キャラクターの利用規約に従ってください。
+- 音声は AI による合成音声（Google Gemini）です。Gemini が使えない日は VOICEVOX を使用します（クレジット表記: VOICEVOX:玄野武宏 / VOICEVOX:春日部つむぎ）。各キャラクターの利用規約に従ってください。
 - フィードは `itunes:block` を付けて Apple のディレクトリには載らない設定です。個人で聴く用途を想定しています。
 - GitHub はリポジトリに60日間動きがないと定期実行を止めます。このワークフローは毎回 `data/episodes.json` をコミットするので通常は止まりませんが、止まった場合は Actions タブから再有効化してください。
 
@@ -99,4 +100,4 @@ Actions タブ → 「Daily economy podcast」→ **Run workflow**。
 pip install -r requirements.txt
 python -m podcast.generate --out out --no-audio   # 台本だけ作る（環境変数 GEMINI_API_KEY が必要）
 ```
-音声まで作る場合は VOICEVOX（アプリ版でも可）を起動した状態で `--no-audio` を外します。
+音声まで作る場合は `--no-audio` を外します（予備の声も使うなら VOICEVOX を起動しておきます）。
