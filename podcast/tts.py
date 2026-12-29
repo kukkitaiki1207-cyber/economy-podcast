@@ -1,4 +1,4 @@
-"""VOICEVOX エンジンで台本を読み上げ、MP3 にまとめる。"""
+"""台本を読み上げて MP3 にまとめる。ふだんは Gemini、使えないときは VOICEVOX。"""
 import io
 import re
 import time
@@ -7,7 +7,7 @@ import wave
 import lameenc
 import requests
 
-from . import config
+from . import config, gemini_tts
 
 SPEAKERS = {config.HOST["label"]: config.HOST["speaker_id"],
             config.GUEST["label"]: config.GUEST["speaker_id"]}
@@ -70,8 +70,8 @@ def _synthesize(text: str, speaker: int) -> bytes:
         return w.readframes(w.getnframes())
 
 
-def render(lines: list[dict], out_path: str) -> float:
-    """台本を MP3 に書き出し、再生時間（秒）を返す。"""
+def _voicevox_pcm(lines: list[dict]) -> bytes:
+    wait_for_engine()
     silence = b"\x00\x00" * int(config.SAMPLE_RATE * config.PAUSE_BETWEEN_LINES_SEC)
     pcm = bytearray()
     for i, line in enumerate(lines, 1):
@@ -81,13 +81,27 @@ def render(lines: list[dict], out_path: str) -> float:
         pcm += silence
         if i % 10 == 0:
             print(f"[tts] {i}/{len(lines)} lines")
+    return bytes(pcm)
+
+
+def render(lines: list[dict], out_path: str) -> tuple[float, str]:
+    """台本を MP3 に書き出し、再生時間（秒）と使った音声エンジンの名前を返す。"""
+    engine = config.TTS_ENGINE
+    if engine == "gemini":
+        try:
+            pcm = gemini_tts.render_pcm(lines)
+        except Exception as e:  # noqa: BLE001
+            print(f"::warning::Gemini の音声が使えないため VOICEVOX に切り替えます: {str(e)[:300]}")
+            engine = "voicevox"
+    if engine != "gemini":
+        pcm = _voicevox_pcm(lines)
 
     enc = lameenc.Encoder()
     enc.set_bit_rate(config.MP3_BITRATE_KBPS)
     enc.set_in_sample_rate(config.SAMPLE_RATE)
     enc.set_channels(1)
     enc.set_quality(2)
-    mp3 = enc.encode(bytes(pcm)) + enc.flush()
+    mp3 = enc.encode(pcm) + enc.flush()
     with open(out_path, "wb") as f:
         f.write(mp3)
-    return len(pcm) / 2 / config.SAMPLE_RATE
+    return len(pcm) / 2 / config.SAMPLE_RATE, engine

@@ -50,11 +50,12 @@ def main() -> None:
     }
 
     if not args.no_audio:
-        tts.wait_for_engine()
         mp3_path = os.path.join(args.out, filename)
-        meta["duration"] = round(tts.render(ep["lines"], mp3_path))
+        duration, engine = tts.render(ep["lines"], mp3_path)
+        meta["duration"] = round(duration)
+        meta["voice"] = engine
         meta["size"] = os.path.getsize(mp3_path)
-        print(f"[generate] wrote {mp3_path} ({meta['duration']}s, {meta['size']} bytes)")
+        print(f"[generate] wrote {mp3_path} ({meta['duration']}s, {meta['size']} bytes, voice={engine})")
 
     with open(os.path.join(args.out, "episode.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)

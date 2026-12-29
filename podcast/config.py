@@ -10,7 +10,7 @@ SHOW_DESCRIPTION = (
     "毎朝6時半、世界のマーケットと経済ニュース、投資に関わる大きな流れを1回でまとめてお届けする、"
     "個人用の自動生成ポッドキャストです。投資助言ではありません。"
     "内容はAIによる要約のため、正確な情報は必ず一次情報をご確認ください。"
-    " 音声: VOICEVOX:玄野武宏 / VOICEVOX:春日部つむぎ"
+    " 音声: AI音声（Google Gemini）。一部の回は VOICEVOX:玄野武宏 / VOICEVOX:春日部つむぎ"
 )
 SHOW_AUTHOR = (os.getenv("SHOW_AUTHOR") or "Morning Economy Bot")
 SHOW_LANGUAGE = "ja"
@@ -50,15 +50,24 @@ GEMINI_MODELS = [m.strip() for m in (
 USE_WEB_SEARCH = (os.getenv("USE_WEB_SEARCH") or "0") == "1"
 TARGET_MINUTES = 15
 
-# ---- 出演者（VOICEVOX の話者ID）----
-# 話者IDの一覧: http://localhost:50021/speakers
-HOST = {"label": "A", "name": "玄野武宏", "speaker_id": 11,
+# ---- 出演者 ----
+# gemini_voice: ふだんの声。一覧は https://ai.google.dev/gemini-api/docs/speech-generation#voices
+# name / speaker_id: Gemini が使えない日の予備の声（VOICEVOX）
+HOST = {"label": "A", "name": "玄野武宏", "speaker_id": 11, "gemini_voice": "Charon",
         "persona": "落ち着いたメインキャスター。丁寧語で、ニュースの要点と背景を簡潔に分かりやすく伝える。"}
-GUEST = {"label": "B", "name": "春日部つむぎ", "speaker_id": 8,
+GUEST = {"label": "B", "name": "春日部つむぎ", "speaker_id": 8, "gemini_voice": "Sulafat",
          "persona": "明るく聡明なアシスタントキャスター。丁寧語で、リスナーが抱きそうな疑問を質問したり、"
                     "暮らしや資産への影響を補足したりする。キャラクターらしい独特の語尾は使わない。"}
 
-# ---- 音声合成 ----
+# ---- 音声合成（Gemini 無料枠）----
+# "gemini" か "voicevox"。gemini で失敗したときは自動で voicevox に切り替わる
+TTS_ENGINE = (os.getenv("TTS_ENGINE") or "gemini")
+GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
+GEMINI_TTS_STYLE = ""           # 話し方の短い指示（空のままが最も自然で安定する）
+GEMINI_TTS_MAX_CHARS = 2500     # 1回に合成する文字数（約6分。1回の上限は約10分）
+GEMINI_TTS_TIME_LIMIT_SEC = 20 * 60   # これを超えたら予備の声に切り替え、6:30 の公開に間に合わせる
+
+# ---- 音声合成（VOICEVOX・予備）----
 VOICEVOX_URL = (os.getenv("VOICEVOX_URL") or "http://localhost:50021")
 SPEED_SCALE = float((os.getenv("SPEED_SCALE") or "1.15"))
 SAMPLE_RATE = 24000
