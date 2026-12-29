@@ -100,6 +100,7 @@ jobs:
           GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
           USE_WEB_SEARCH: ${{ vars.USE_WEB_SEARCH }}
           SPEED_SCALE: ${{ vars.SPEED_SCALE }}
+          PYTHONUNBUFFERED: "1"
         run: python -m podcast.generate --out out
 
       - name: Show VOICEVOX log on failure

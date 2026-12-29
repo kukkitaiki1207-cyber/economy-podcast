@@ -59,7 +59,7 @@ def _synthesize(client, model: str, lines: list[dict]) -> bytes:
         response_format={"type": "audio", "mime_type": "audio/l16", "sample_rate": config.SAMPLE_RATE},
         generation_config={"speech_config": {
             "speakers": [{"speaker": s, "voice": v} for s, v in VOICES.items()]}},
-        timeout=300,
+        timeout=config.GEMINI_TTS_REQUEST_TIMEOUT_SEC,
     )
     audio = result.output_audio
     if not audio or not audio.data:
@@ -75,32 +75,34 @@ def _synthesize(client, model: str, lines: list[dict]) -> bytes:
 
 
 def render_pcm(lines: list[dict]) -> bytes:
-    """台本全体の音声（24kHz・16bit・モノラル）を返す。声が混ざらないよう、1回分は同じモデルで作る。"""
-    client = genai.Client(http_options={"api_version": "v1beta"})
+    """台本全体の音声（24kHz・16bit・モノラル）を返す。
+
+    うまくいかない部分は次のモデル（同じ名前の声）で作り、できあがった部分はそのまま使う。
+    """
+    # 再試行はこの関数で行うので、ライブラリ側の自動再試行は止める（待ち時間が何倍にも延びるため）
+    client = genai.Client(http_options={"api_version": "v1beta", "retry_options": {"attempts": 1}})
     parts = split_lines(lines, config.GEMINI_TTS_MAX_CHARS)
     gap = b"\x00\x00" * int(config.SAMPLE_RATE * config.PAUSE_BETWEEN_LINES_SEC)
     deadline = time.time() + config.GEMINI_TTS_TIME_LIMIT_SEC
-    last_err = None
-    for model in config.GEMINI_TTS_MODELS:
-        done = []
-        for i, part in enumerate(parts, 1):
-            for attempt in range(3):
-                if time.time() > deadline:
-                    raise TTSError(f"時間切れ（最後のエラー: {last_err}）")
-                try:
-                    start = time.time()
-                    pcm = _synthesize(client, model, part)
-                    print(f"[tts] {model} {i}/{len(parts)}: {len(pcm) / 2 / config.SAMPLE_RATE:.0f}s "
-                          f"(took {time.time() - start:.0f}s)")
-                    done.append(pcm)
-                    break
-                except Exception as e:  # noqa: BLE001  どんな失敗でも VOICEVOX で番組を出せるようにする
-                    last_err = e
-                    print(f"[tts] {model} {i}/{len(parts)} failed: {type(e).__name__}: {str(e)[:400]}")
-                    if attempt < 2:
-                        time.sleep(30 * (attempt + 1))
-            else:
-                break  # この部分が作れなかった → 次のモデルで最初から
-        if len(done) == len(parts):
-            return gap.join(done)
-    raise TTSError(f"Gemini で音声を作れませんでした: {last_err}")
+    tries = [m for m in config.GEMINI_TTS_MODELS for _ in range(2)] * 2
+    done, last_err = [], None
+    for i, part in enumerate(parts, 1):
+        for attempt, model in enumerate(tries):
+            if time.time() > deadline:
+                raise TTSError(f"時間切れ（{i}/{len(parts)}、最後のエラー: {last_err}）")
+            start = time.time()
+            try:
+                pcm = _synthesize(client, model, part)
+            except Exception as e:  # noqa: BLE001  どんな失敗でも VOICEVOX で番組を出せるようにする
+                last_err = e
+                print(f"[tts] {model} {i}/{len(parts)} failed after {time.time() - start:.0f}s: "
+                      f"{type(e).__name__}: {str(e)[:600]}")
+                time.sleep(min(15 * (attempt + 1), 45))
+                continue
+            print(f"[tts] {model} {i}/{len(parts)}: {len(pcm) / 2 / config.SAMPLE_RATE:.0f}s "
+                  f"(took {time.time() - start:.0f}s)")
+            done.append(pcm)
+            break
+        else:
+            raise TTSError(f"Gemini で音声を作れませんでした（{i}/{len(parts)}）: {last_err}")
+    return gap.join(done)
