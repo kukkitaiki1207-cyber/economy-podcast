@@ -115,6 +115,7 @@ def _tag(text: str, name: str) -> str:
 
 
 def parse_script(text: str) -> dict:
+    text = text.replace("長期間利", "長期金利")  # AI がまれに書き間違える
     body = _tag(text, "script") or text
     lines = []
     for raw in body.splitlines():
