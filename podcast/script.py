@@ -21,10 +21,10 @@ SYSTEM_PROMPT = f"""あなたは日本語の「世界経済ニュース」ポッ
 1. オープニング: 日付と「今日の3大ニュース」を一言ずつ（約30秒）
 2. 世界のマーケット: 市況データの数字を使い、米国株、日経平均、欧州・中国株、為替、米金利、原油、金、ビットコインの
    動きを短く伝える。動いた理由はニュース一覧から分かる範囲で添える。
-3. 世界の重要ニュース 5〜7本。米国・欧州・中国/アジア・日本・新興国からバランスよく選ぶ。
+3. 世界の重要ニュース 8〜10本。1本あたり8〜12発言かけて掘り下げる。米国・欧州・中国/アジア・日本・新興国からバランスよく選ぶ。
    中央銀行と金融政策、景気指標、主要企業の決算・業界動向、地政学・貿易・政策を優先する。
    各ニュースは「何が起きたか → なぜ重要か → マーケットや私たちの生活・資産への波及」の順に。
-4. 大きな流れ: 今日のニュースの背後にある、数週間〜数年単位の世界経済の潮流やテーマを1〜2つ解説する
+4. 大きな流れ: 今日のニュースの背後にある、数週間〜数年単位の世界経済の潮流やテーマを2つ、じっくり解説する
    （例: 金利の行方、AI投資、エネルギー、米中関係、円の動き など。その日のニュースから導く）
 5. 投資家の視点と注目点: 強気・弱気の両方の見方を紹介し、今後どこに注目すべきかを示す。
    経済指標や会合・決算などの予定は、ニュース一覧に書かれているものだけを紹介する。
@@ -52,7 +52,8 @@ SYSTEM_PROMPT = f"""あなたは日本語の「世界経済ニュース」ポッ
 - 英字の略語は読み方が分かるようカタカナで書く（例: FRB → エフアールビー、GDP → ジーディーピー）。
 - 数字は「5万9千8百円」「1ドル161円5銭」「0.5%」のように自然に読める形にし、細かすぎる桁は丸める。
   株価指数は「5万9千8百円台」「7千2百ポイント台」のように大づかみに言い、小数点以下や「銭」「セント」は付けない。
-- 全体で{config.TARGET_MINUTES * 330}文字以上（約{config.TARGET_MINUTES}分）。短すぎる場合は各ニュースの背景と影響の解説を厚くする。
+- 台本全体で{config.TARGET_MINUTES * config.CHARS_PER_MINUTE}文字前後（約{config.TARGET_MINUTES}分）。必ずこの長さまで書く。
+  同じ話の繰り返しで伸ばさず、取り上げるニュースを増やすか、背景と影響の解説を厚くして長さを満たす。
 
 # 出力形式（この形式以外は出力しない）
 <title>今日の回のタイトル（30文字以内）</title>
@@ -62,6 +63,8 @@ A: ...
 B: ...
 </script>
 """
+
+TARGET_CHARS = config.TARGET_MINUTES * config.CHARS_PER_MINUTE
 
 LINE_RE = re.compile(r"^\s*([AB])\s*[:：]\s*(.+)$")
 
@@ -95,7 +98,8 @@ def generate_script(news_text: str, market_text: str, now: datetime) -> dict:
     for model in config.GEMINI_MODELS:
         for attempt in range(3):
             try:
-                return parse_script(_call(client, model, prompt))
+                ep = parse_script(_call(client, model, prompt))
+                return _lengthen(client, model, prompt, ep)
             except errors.APIError as e:
                 last_err = e
                 print(f"[script] {model} failed ({e.code}): {str(e.message)[:200]}")
@@ -107,6 +111,34 @@ def generate_script(news_text: str, market_text: str, now: datetime) -> dict:
                 print(f"[script] {model}: {e}")
                 time.sleep(10)
     raise RuntimeError(f"台本を生成できませんでした: {last_err}")
+
+
+def _chars(ep: dict) -> int:
+    return sum(len(l["text"]) for l in ep["lines"])
+
+
+def _lengthen(client, model: str, prompt: str, ep: dict) -> dict:
+    """台本が目標より短いとき、書き足した全文を作り直させる。うまくいかなければ手元の台本を使う。"""
+    for _ in range(3):
+        n = _chars(ep)
+        print(f"[script] {n} chars (target {TARGET_CHARS})")
+        if n >= TARGET_CHARS * 0.92:
+            break
+        draft = "\n".join(f"{l['speaker']}: {l['text']}" for l in ep["lines"])
+        try:
+            longer = parse_script(_call(client, model, (
+                f"{prompt}\n\n# 下書き（{n}文字）\n<title>{ep['title']}</title>\n<summary>{ep['summary']}</summary>\n"
+                f"<script>\n{draft}\n</script>\n\n"
+                f"この下書きは目標の{TARGET_CHARS}文字に約{TARGET_CHARS - n}文字足りません。"
+                "まだ触れていないニュースを加え、各ニュースの背景・影響・今後の見方を具体的に書き足して、"
+                "台本の全文を最初から最後まで出力してください。省略や、同じ内容の繰り返しはしないでください。")))
+        except (errors.APIError, RuntimeError) as e:
+            print(f"[script] lengthen failed: {str(e)[:200]}")
+            time.sleep(20)
+            continue
+        if _chars(longer) > n:
+            ep = longer
+    return ep
 
 
 def _tag(text: str, name: str) -> str:
