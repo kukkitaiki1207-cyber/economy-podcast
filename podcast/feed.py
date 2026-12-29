@@ -90,6 +90,38 @@ def build_index(episodes: list[dict], repo: str, site: str) -> str:
 """
 
 
+def build_today(ep: dict, site: str) -> str:
+    """いつも同じURLで最新回を再生できるページ（カレンダーの予定などからのリンク用）。"""
+    published = datetime.fromisoformat(ep["published"]).astimezone(config.JST)
+    minutes = round(ep.get("duration", 0) / 60)
+    return f"""<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(ep["title"])}</title>
+<style>
+:root{{color-scheme:light dark}}
+body{{font-family:system-ui,sans-serif;max-width:640px;margin:0 auto;padding:1.5em 1em;line-height:1.8}}
+h1{{font-size:1.4em;line-height:1.5;margin:.2em 0 1em}}
+audio{{width:100%;height:54px}}
+.sub{{opacity:.75;font-size:.9em;margin:0}}
+#old{{border:1px solid #c80;border-radius:8px;padding:.6em 1em}}
+</style></head><body>
+<p class="sub">{escape(config.SHOW_TITLE)}　{published:%Y/%m/%d}　約{minutes}分</p>
+<h1>{escape(ep["title"])}</h1>
+<p id="old" hidden>今日の回はまだ届いていません。下は前回の放送です。</p>
+<audio controls preload="metadata" src="{audio_url(ep, site)}"></audio>
+<h2>今日の概要</h2>
+<p>{escape(ep.get("summary") or "")}</p>
+<p class="sub"><a href="{site}">これまでの回を見る</a></p>
+<p class="sub">AIによる要約です。投資助言ではありません。</p>
+<script>
+var today = new Date().toLocaleDateString("sv-SE", {{timeZone: "Asia/Tokyo"}});
+if (today !== "{published:%Y-%m-%d}") {{
+  document.getElementById("old").hidden = false;
+  document.querySelector("h2").textContent = "概要";
+}}
+</script></body></html>
+"""
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--add", help="追加する episode.json")
@@ -122,6 +154,10 @@ def main() -> None:
         f.write(build_rss(keep, repo, site))
     with open(os.path.join(args.site, "index.html"), "w", encoding="utf-8") as f:
         f.write(build_index(keep, repo, site))
+    if keep:
+        os.makedirs(os.path.join(args.site, "today"), exist_ok=True)
+        with open(os.path.join(args.site, "today", "index.html"), "w", encoding="utf-8") as f:
+            f.write(build_today(keep[0], site))
     make_cover(os.path.join(args.site, "cover.png"))
     print(f"[feed] {len(keep)} episodes, {len(expired)} expired -> {site}feed.xml")
 

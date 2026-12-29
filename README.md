@@ -60,6 +60,9 @@ Actions タブ → 「Daily economy podcast」→ **Run workflow**。
 
 以降は毎朝自動で新しい回が届きます。
 
+アプリを使わずに聴く場合は `https://<ユーザー名>.github.io/<リポジトリ名>/today/` を開くと、いつでも最新回を再生できます
+（カレンダーの予定などに貼る固定リンク用）。
+
 ## カスタマイズ
 `podcast/config.py` を編集します。
 
