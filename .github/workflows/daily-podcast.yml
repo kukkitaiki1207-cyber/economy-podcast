@@ -36,6 +36,8 @@ jobs:
       skip: ${{ steps.check.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # 予約時点ではなく最新の状態を見る（順番待ちの間に公開された回を見落とさないため）
       - id: check
         run: |
           today=$(TZ=Asia/Tokyo date +%Y%m%d)
@@ -52,6 +54,8 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # 予約時点ではなく最新の状態を見る（順番待ちの間に公開された回を見落とさないため）
 
       # VOICEVOX エンジンは Docker Hub ではなく GitHub の公式リリースから取得する
       # （Docker Hub は回数制限 429 で取得に失敗することがあるため）。一度取得したらキャッシュを再利用

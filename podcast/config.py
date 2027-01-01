@@ -49,7 +49,7 @@ GEMINI_MODELS = [m.strip() for m in (
 # （市況の数字は market.py で無料取得したデータを使うので、無効でも数字は正確です）
 USE_WEB_SEARCH = (os.getenv("USE_WEB_SEARCH") or "0") == "1"
 TARGET_MINUTES = 20
-CHARS_PER_MINUTE = 420   # 実際に読み上げられる速さ（文字/分）。台本の長さの目標に使う
+CHARS_PER_MINUTE = 395   # 実際に読み上げられる速さ（文字/分）。台本の長さの目標に使う
 
 # ---- 出演者 ----
 # gemini_voice: ふだんの声。一覧は https://ai.google.dev/gemini-api/docs/speech-generation#voices
